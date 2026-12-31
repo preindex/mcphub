@@ -6,13 +6,13 @@
 
 type Json = Record<string, any>;
 
-const isObject = (value: unknown): value is Json =>
+export const isObject = (value: unknown): value is Json =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const stringOrUndefined = (value: unknown): string | undefined =>
+export const stringOrUndefined = (value: unknown): string | undefined =>
   typeof value === 'string' && value.length > 0 ? value : undefined;
 
-const compact = <T extends Json>(value: T): T =>
+export const compact = <T extends Json>(value: T): T =>
   Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as T;
 
 /**
@@ -167,6 +167,94 @@ export const projectGroup = (group: Json, detail = false) => {
           servers,
         }
       : { serverCount: servers.length, servers: servers.map((server: Json) => server.name) }),
+  });
+};
+
+export const projectSkillSummary = (skill: Json) =>
+  compact({
+    id: skill.id,
+    name: skill.name,
+    description: skill.description,
+    owner: skill.owner,
+    visibility: skill.visibility,
+    enabled: skill.enabled,
+    global: skill.global,
+    groupIds: skill.groupIds,
+    version: skill.version,
+    sourceType: isObject(skill.source) ? skill.source.type : undefined,
+    fileCount: Array.isArray(skill.files) ? skill.files.length : undefined,
+  });
+
+export const projectSkillDetail = (skill: Json) => {
+  const source: Json | undefined = isObject(skill.source)
+    ? skill.source.type === 'directory'
+      ? { type: 'directory', name: skill.source.name }
+      : skill.source.type === 'github' || skill.source.type === 'skills-sh'
+        ? compact({
+            type: skill.source.type,
+            url: redactUrl(skill.source.url),
+            commit: skill.source.commit,
+            baseVersion: skill.source.baseVersion,
+          })
+        : undefined
+    : undefined;
+  const files = (Array.isArray(skill.files) ? skill.files : []).map((file: unknown) => {
+    const entry: Json = isObject(file) ? file : {};
+    return compact({ path: entry.path, size: entry.size, digest: entry.digest });
+  });
+  return compact({
+    id: skill.id,
+    name: skill.name,
+    description: skill.description,
+    owner: skill.owner,
+    visibility: skill.visibility,
+    enabled: skill.enabled,
+    global: skill.global,
+    groupIds: skill.groupIds,
+    version: skill.version,
+    source,
+    files,
+    sharedWithUsers: Array.isArray(skill.sharedWithUsers) ? skill.sharedWithUsers : undefined,
+    sharedWithUserGroups: Array.isArray(skill.sharedWithUserGroups)
+      ? skill.sharedWithUserGroups
+      : undefined,
+  });
+};
+
+export const projectSkillSearchResult = (entry: Json) =>
+  compact({
+    name: entry.name,
+    source: entry.source,
+    url: redactUrl(entry.url),
+    installs: entry.installs,
+  });
+
+export const projectSkillFilePreview = (path: string, preview: unknown) => {
+  const value: Json = isObject(preview) ? preview : {};
+  if (value.kind === 'text') return { path, kind: 'text' as const, text: value.text };
+  if (value.kind === 'image')
+    return { path, kind: 'image' as const, mimeType: value.mimeType };
+  return { path, kind: value.kind === 'too-large' ? ('too-large' as const) : ('binary' as const) };
+};
+
+export const projectSkillRevision = (revision: Json) => {
+  const actor: Json | undefined = isObject(revision.actor)
+    ? compact({
+        username: revision.actor.username,
+        via: revision.actor.via,
+        keyId: revision.actor.keyId,
+        keyName: revision.actor.keyName,
+      })
+    : undefined;
+  return compact({
+    revision: revision.revision,
+    version: revision.version,
+    createdAt: revision.createdAt,
+    actor,
+    restoredFrom: revision.restoredFrom,
+    current: revision.current,
+    fileCount: revision.fileCount,
+    size: revision.size,
   });
 };
 

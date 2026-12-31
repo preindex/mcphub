@@ -3,10 +3,12 @@ import multer from 'multer';
 import { getGroupDao, getSystemConfigDao, getUserDao } from '../dao/DaoFactory.js';
 import { listAvailableUserGroupNames } from '../services/userGroupService.js';
 import {
+  buildSkillSnapshot,
   isSkillVersion,
   listSkillRevisions,
   listSkillSnapshots,
   MAX_SKILL_BYTES,
+  MAX_SKILL_FILES,
   readSkillPreview,
   readSkillRevision,
   readSkillSnapshotById,
@@ -328,6 +330,43 @@ export const discoverHostedSkills = withSkillsApi(async (req, res) => {
   res.json({ success: true, data: await searchSkillsCatalog(req.query.q) });
 });
 
+const buildInlineSkillSnapshot = (body: unknown) => {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new SkillInputError('Invalid inline Skill files');
+  }
+  const value = body as Record<string, unknown>;
+  if (typeof value.directory !== 'string' || value.directory.length === 0) {
+    throw new SkillInputError('Provide a non-empty Skill directory');
+  }
+  if (
+    !Array.isArray(value.files) ||
+    value.files.length < 1 ||
+    value.files.length > MAX_SKILL_FILES
+  ) {
+    throw new SkillInputError(`A Skill must contain between 1 and ${MAX_SKILL_FILES} files`);
+  }
+  let totalBytes = 0;
+  const files = value.files.map((entry: unknown) => {
+    if (
+      !entry ||
+      typeof entry !== 'object' ||
+      Array.isArray(entry) ||
+      typeof (entry as Record<string, unknown>).path !== 'string' ||
+      typeof (entry as Record<string, unknown>).content !== 'string'
+    ) {
+      throw new SkillInputError('Each inline Skill file needs a string path and content');
+    }
+    const file = entry as { path: string; content: string };
+    const bytes = Buffer.from(file.content, 'utf8');
+    totalBytes += bytes.length;
+    if (totalBytes > MAX_SKILL_BYTES) {
+      throw new SkillInputError('A Skill may contain at most 16 MiB');
+    }
+    return { path: file.path, bytes };
+  });
+  return buildSkillSnapshot(value.directory, { type: 'directory', name: value.directory }, files);
+};
+
 export const importHostedSkill = withSkillsApi(async (req, res) => {
   const user = getRequestUser(req);
   if (!(await isUserSkillImportAllowed(user))) {
@@ -340,12 +379,16 @@ export const importHostedSkill = withSkillsApi(async (req, res) => {
     ? req.file.fieldname === 'archive'
       ? importSkillArchive(req.file.buffer)
       : importSkillDirectory(req.file.buffer)
-    : typeof url === 'string' && url.length <= 4096
-      ? await importRemoteSkill(url)
-      : undefined;
+    : typeof url === 'string'
+      ? url.length <= 4096
+        ? await importRemoteSkill(url)
+        : undefined
+      : req.body?.directory !== undefined || req.body?.files !== undefined
+        ? buildInlineSkillSnapshot(req.body)
+        : undefined;
   if (!snapshot)
     throw new SkillInputError(
-      'Provide a directory, zip archive, GitHub directory URL, or skills.sh Skill URL',
+      'Provide a directory, zip archive, GitHub/skills.sh URL, or inline directory files',
     );
   snapshot.skill.owner = user?.username?.trim() || 'admin';
   snapshot.skill.visibility = 'private';

@@ -80,6 +80,7 @@ description: '让智能体通过 /mcp-admin 以 MCP 管理 Hub'
 | 服务器 | `list_servers`、`get_server` | `add_server`、`update_server`、`toggle_server`、`reload_server`、`remove_server` |
 | 工具 | `list_tools` | `set_tool_enabled`、`set_tool_description` |
 | 分组 | `list_groups`、`get_group` | `create_group`、`update_group`、`delete_group`、`add_server_to_group`、`remove_server_from_group`、`set_group_server_tools` |
+| 技能 | `list_skills`、`get_skill`、`discover_skills`、`get_group_skills`、`get_skill_file`、`list_skill_revisions` | `import_skill`、`upsert_skill`、`update_skill_publication`、`update_group_skills`、`restore_skill_revision`、`delete_skill` |
 | 密钥 | `list_keys` | `update_key`、`delete_key` |
 | 设置 | `get_system_config`、`get_settings_overview` | `update_system_config` |
 | 诊断 | `get_system_status`、`get_logs`、`get_context_cost` | 无 |
@@ -90,7 +91,8 @@ description: '让智能体通过 /mcp-admin 以 MCP 管理 Hub'
 
 - **仅限远程服务器。** `add_server` 和 `update_server` 只接受 `streamable-http`、`sse` 和 `openapi` 服务器。stdio 服务器会在主机上执行命令，不能在此创建或修改。
 - **不创建新凭据。** 没有创建密钥的工具。`update_key` 可以重命名密钥、禁用密钥或设置更早的过期时间；不能重新启用密钥、延长过期时间或扩大其范围。
-- **设置允许列表。** `update_system_config` 只修改 `dashboardName`、`normalizeToolNames`、`nameSeparator`、`smartRouting` 的调优字段以及 `toolResultCompression` 设置。涉及其他字段（如 `routing`、`auth`、`oauthServer`、`install`、提供商凭据或 `adminMcp`）的请求会被整体拒绝。
-- **确认。** `remove_server`、`delete_group`、`delete_key`、`remove_server_from_group`，以及修改可见性或共享的 `update_group` 调用会先返回预览且不做任何修改，需带 `confirm: true` 再次调用才会执行。
+- **设置允许列表。** `update_system_config` 只修改 `dashboardName`、`normalizeToolNames`、`nameSeparator`、`smartRouting` 的调优字段以及 `toolResultCompression` 设置。涉及其他字段（如 `routing`、`auth`、`oauthServer`、`install`、提供商凭据或 `adminMcp`）的请求会被整体拒绝。`install.allowUserSkillImport` 也在不开放的字段之列；技能安装仍只能在控制台完成。
+- **确认。** `remove_server`、`delete_group`、`delete_key`、`remove_server_from_group`、`delete_skill`、`restore_skill_revision`、替换已有技能的 `upsert_skill` 调用，以及修改可见性、共享或发布范围的 `update_group` / `update_skill_publication` 调用会先返回预览且不做任何修改，需带 `confirm: true` 再次调用才会执行。
+- **技能仅支持内联文本或远程导入。** `upsert_skill` 使用内联 UTF-8 文本文件创建新技能或替换已有技能（文件集必须包含 `SKILL.md`，且其 YAML frontmatter 与名称和描述匹配）；`import_skill` 只接受 GitHub 目录 URL 或 `skills.sh` URL。上传本地目录或 zip 压缩包仍只能在控制台和 REST API 中进行。`discover_skills` 会搜索外部 `skills.sh` 目录，`get_skill_file` 返回的文件文本可能较大；两者都包含第三方文本，并被标记为数据。
 
 端点从不返回机密：请求头和环境变量只返回名称，URL 会去掉凭据和查询参数的值，stdio 参数只返回数量，密钥值从不返回。`list_tools` 返回参数名称和类型，不含其上游描述；传入 `include_upstream_description: true` 可查看工具的原始描述。`get_logs` 只返回 Hub 进程自身写入的日志行。
